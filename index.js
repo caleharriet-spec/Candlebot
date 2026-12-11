@@ -1516,12 +1516,7 @@ client.on('messageCreate', async (message) => {
           try { await message.delete(); } catch (e) { console.error("Failed to delete blocked startgame command:", e); }
           return;
         }
-        if (!isWhitelisted(channelId)) {
-          await respondViaDM(message, `The channel <#${channelId}> is not whitelisted for \`${BOT_PREFIX}startgame\` commands. Please ask an administrator to use \`${BOT_PREFIX}whitelist #${channelId}\` to enable games in this channel.`, 'startgame');
-          try { await message.delete(); } catch (e) { console.error("Failed to delete non-whitelisted startgame command:", e); }
-          return;
-        }
-        // If not blocked and channel is whitelisted, proceed to startGame
+        // Games may start in any accessible server channel.
         if (getGameData(channelId) || startingChannels.has(channelId)) {
           await message.reply("A game is already active or being created here.");
           return;
