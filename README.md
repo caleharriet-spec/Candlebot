@@ -218,3 +218,14 @@ Use `.tracker` in a server channel to initialize ten candles without character c
 | `.endtracker` | Tracker owner | Delete tracker |
 
 The tracker uses the same truth budget as full-game mode: remaining candles minus one individual truths, followed by the collective declaration. Further extinguishing during a pending phase removes one unspoken individual truth. The owner manages narration order manually; there is no roster or automatic turn enforcement. Truths are visible in the channel. Use a private game channel if necessary. Tracker commands are channel-only. Reset and end affect only that channel's tracker.
+
+## Concurrent sessions
+
+Each server channel (including a separate thread) can host one full game or tracker. Channels run independently, with a per-channel FIFO for commands and consent buttons. The existing JSON save format is unchanged. Run only one bot process per token and data directory.
+
+DMs automatically resolve a single eligible game. If participating in several games, use `.games` to list them and `.switch session-ID` to select one, or include the full session ID immediately after a command. Selection is private and lasts until restart; explicit IDs override it for that command. Plain card-order replies are routed to the selected pending game or the only pending order prompt. Channel commands always target their own channel.
+
+## Text-first update
+New invitations use `.accept` / `.decline`; old invitation buttons remain supported. Private setup answers can be submitted as plain text when a single game is active or a game has been selected with `.switch`. Explicit commands remain available. Session selection persists across restarts. `.progress` shows submission status to the full-game GM without revealing answers.
+
+Aliases: `.c`, `.s`, `.t`, `.tl`, `.st`, `.b`, `.r`, `.a`, `.h`, `.gmr`. `.truthlog 2` requests page two (five entries per page); `.truthlog` still returns the entire log. `.summary` returns candles and recorded truths. Owners can use `.edittruth number replacement text` and `.backup` in both modes. Tracker initialization and narration rules are unchanged. The previous JSON save is retained as `assistant-games.json.bak` in DATA_DIR; restoration is manual while the bot is stopped. No database migration or new permissions are required.
