@@ -21,7 +21,7 @@ async function deliverReady(g){
 }
 
 const post=async(g,text)=>send(await client.channels.fetch(g.channel),text);
-const candles=g=>`${'🕯️ '.repeat(g.candles)}\n**${g.candles}/10 candles remain.**`;
+const candles=g=>`${'🕯️ '.repeat(g.candles)}\n**${g.candles}/${g.initialCandles??10} candles remain.**`;
 const orderOf=p=>p.order||['virtue','vice','hope','brink'];
 const sheet=(g,id)=>{const p=g.cards[id];return `**${p.name||'Unnamed'}**\n${p.description||''}\n${orderOf(p).map(k=>`${p.burned.includes(k)?'~~':''}${k}: ${p[k]||'Pending'}${p.burned.includes(k)?'~~':''}`).join('\n')}\nActive: ${orderOf(p).find(k=>!p.burned.includes(k))||'None'}`};
 const members=g=>[g.gm,...g.players];
@@ -31,6 +31,39 @@ const clockwise=(g,id)=>{const a=members(g),i=a.indexOf(id);for(let k=1;k<=a.len
 const truthPrompt=async g=>{const t=g.truthPhase;if(t.left>0){const id=nextTruth(g);return (await client.channels.fetch(g.channel)).send({content:`${t.left} individual truths remaining. <@${id}>, use .truth your statement.`,allowedMentions:{users:[id]}})}return post(g,'All living players: **And we are alive.** GM: use `.truths done` after the collective declaration.');};
 const checkpoint=g=>{const copy=structuredClone(g);delete copy.undo;g.undo=copy;};
 
+// Standalone trackers share persistence but never enter character creation.
+async function trackerCommand(g,cmd,args,id,reply){
+ const owner=id===g.gm, t=g.truthPhase;
+ if(['candles','candle','status'].includes(cmd))return reply(candles(g));
+ if(['truthlog','currenttruths'].includes(cmd)||(cmd==='truth'&&!args.length))return reply((g.truthLog||[]).map((v,i)=>`${i+1}. [${v.candles} candles] ${v.text}`).join('\n')||'No truths established yet.');
+ if(cmd==='truth'){
+  if(!t?.started||!t.left)return reply('No individual truth pending.');
+  const value=args.join(' ').trim();if(!value||value.length>1000)return reply('Enter one truth, up to 1000 characters.');
+  checkpoint(g);(g.truthLog??=[]).push({author:id,candles:g.candles,text:value});t.left--;save();
+  return reply(`Truth established: ${value}\n${trackerPrompt(g)}`);
+ }
+ if(!owner)return reply('Only the tracker owner can manage this tracker.');
+ if(cmd==='undo'){if(!g.undo)return reply('No action to undo.');games[g.channel]=g.undo;save();return reply('Last action reversed. '+candles(games[g.channel]));}
+ if(cmd==='endtracker'){delete games[g.channel];save();return reply('Tracker closed.');}
+ if(cmd==='resettracker'){checkpoint(g);g.candles=g.initialCandles;g.truthLog=[];g.truthPhase=null;save();return reply('Tracker reset. '+candles(g));}
+ if(['ext','extinguish'].includes(cmd)){
+  if(!g.candles)return reply('All candles are already extinguished.');
+  checkpoint(g);g.candles--;
+  if(!g.candles)g.truthPhase=null;
+  else if(t)t.left=Math.max(0,t.left-1);
+  else g.truthPhase={left:g.candles-1,started:false};
+  save();return reply(candles(g)+(g.candles?(g.truthPhase.started?'\n'+trackerPrompt(g):'\nUse `.truths` to begin Establishing Truths.'):'\n**The game has ended.**'));
+ }
+ if(cmd==='truths'){
+  if(!t)return reply('No pending Truths phase.');
+  if(args[0]==='done'){if(!t.started||t.left)return reply('Finish individual truths first.');checkpoint(g);g.truthPhase=null;save();return reply(g.candles===1?'**The Last Stand begins.**':'The next scene begins.');}
+  if(!t.started){checkpoint(g);t.started=true;save();return reply('**These things are true. The world is dark.**\n'+trackerPrompt(g));}
+  return reply(trackerPrompt(g));
+ }
+ return reply('Tracker mode: .candles | .ext | .truths | .truth text | .truthlog | .truths done | .undo | .resettracker | .endtracker');
+}
+const trackerPrompt=g=>g.truthPhase.left?`${g.truthPhase.left} individual truths remaining. Use .truth your statement; the GM manages turn order.`:'All living players: **And we are alive.** Tracker owner: use `.truths done` after the collective declaration.';
+
 const prompts={order:'Please arrange your Hope, Virtue and Vice in your preferred order. The first card is active; burning it reveals the next. Brink is automatically last. Simply reply: Hope, Virtue, Vice (or use .order).',virtue:'Write a single positive trait that generally helps solve problems using `.virtue word`.',vice:'Write a single negative trait that generally creates complications using `.vice word`.',hope:'Write your own Moment using `.hope when ...`.',brink:'Write a secret Brink using `.brink description`.',name:'Enter your character name using `.name name`.',description:'Enter appearance and concept using `.description text`.'};
 async function prompt(g){const ids=g.stage==='brink'?members(g):g.players;for(const id of ids){let msg=prompts[g.stage];if(g.stage==='order')msg=sheet(g,id)+'\n'+msg;if(g.stage==='brink'){const target=members(g)[(members(g).indexOf(id)-1+members(g).length)%members(g).length];msg+=target===g.gm?' I have seen Them... Describe a strength, capability or identity, not a weakness.':` Your target is ${g.cards[target].name || "Unnamed"} (<@${target}>). ${id===g.gm?'They have seen you...':'I have seen you...'}`;}try{await dm(id,`Session ${g.id}: ${msg}\nIf needed, use \`.${g.stage} ${g.id} your answer\`.`)}catch{await post(g,`<@${id}>: DMs unavailable. Enable DMs and use .resume here.`)}}}
 async function advance(g){const ids=g.stage==='brink'?members(g):g.players;if(!ids.every(id=>g.answers[id]))return;const stage=g.stage;for(const id of ids){let target=id;if(stage==='virtue'||stage==='vice'){const i=ids.indexOf(id);target=ids[(i+(stage==='virtue'?1:ids.length-1))%ids.length]}if(stage==='brink')target=ids[(ids.indexOf(id)-1+ids.length)%ids.length];if(target===g.gm)g.them=g.answers[id];else g.cards[target][stage]=g.answers[id];}g.answers={};g.stage=({virtue:'vice',vice:'module',hope:'brink',brink:'order',name:'description',description:'hope',order:'ready'})[stage];save();if(stage==='brink'){try{await dm(g.gm,`**Brink for Them:** ${g.them}`)}catch{await post(g,'GM: enable DMs to receive the Brink for Them.')}await prompt(g);}else if(stage==='vice'){for(const id of g.players)try{await dm(id,`**Your Traits are:**\n**Virtue:** ${g.cards[id].virtue}\n**Vice:** ${g.cards[id].vice}\nKeep these in mind as you develop your character.`)}catch{await post(g,`<@${id}> could not receive traits. Enable DMs; GM can use .resume.`)} await post(g,'Traits assigned. GM: introduce your module, then type `.setup` to continue.');}else if(g.stage==='ready'){g.deliveryPending=members(g);save();await deliverReady(g);}else await prompt(g);}
@@ -39,9 +72,16 @@ let queue=Promise.resolve();
 const serial=fn=>{const task=queue.then(fn);queue=task.catch(e=>console.error(e));return task};
 client.on('interactionCreate',async i=>{if(!i.isButton()||!i.customId.startsWith('tc:'))return;try{await i.deferReply({flags:i.inGuild()?64:undefined});await serial(async()=>{const [,sid,choice]=i.customId.split(':');const g=Object.values(games).find(x=>x.id===sid);await i.editReply(g?await consent(g,i.user.id,choice==='yes'):'Session no longer exists.');});}catch(e){console.error(e);}});
 client.on('messageCreate',m=>serial(async()=>{if(m.author.bot)return;let content=m.content;if(!content.startsWith('.')){if(m.guild)return;const pending=Object.values(games).filter(x=>x.stage==='order'&&x.players.includes(m.author.id));if(pending.length!==1)return;content='.order '+pending[0].id+' '+content;}const [raw,...args]=content.slice(1).trim().split(/\s+/);const cmd=raw.toLowerCase(),id=m.author.id;let g=games[m.channelId];const reply=t=>send(m.channel,t);try{
-if(cmd==='help')return reply('GM: .startgame @players | .setup | .begin | .gmreport | .ext / .extinguish | .end\nEveryone: .candles / .candle | .status | .resume\nPlayers: .sheet (DM) | .order (during setup) | .burn | .accept / .decline | .truth text | .truthlog | .die | .alive | .roll\nGM: .truths | .truths done | .ext @player | .undo | .edit @player field value | .remove @player | .whisper @player text | .backup | .pause | .skip');
+if(cmd==='help')return reply('Tracker: .tracker [1–10] | .resettracker | .endtracker\nGM: .startgame @players | .setup | .begin | .gmreport | .ext / .extinguish | .end\nEveryone: .candles / .candle | .status | .resume\nPlayers: .sheet (DM) | .order (during setup) | .burn | .accept / .decline | .truth text | .truthlog | .die | .alive | .roll\nGM: .truths | .truths done | .ext @player | .undo | .edit @player field value | .remove @player | .whisper @player text | .backup | .pause | .skip');
+if(cmd==='tracker'){
+ if(!m.guild)return reply('Initialize a tracker in a server channel.');
+ if(g)return reply('A game or tracker already exists here.');
+ const n=args.length?Number(args[0]):10;if(args.length>1||!Number.isInteger(n)||n<1||n>10)return reply('Use .tracker or .tracker 1–10.');
+ g=games[m.channelId]={id:randomUUID(),channel:m.channelId,gm:id,mode:'tracker',stage:'tracker',players:[],invited:[],candles:n,initialCandles:n,truthLog:[],truthPhase:null};save();return reply('**Standalone Tracker Initialized**\n'+candles(g));
+}
+if(g?.mode==='tracker')return trackerCommand(g,cmd,args,id,reply);
 if(cmd==='startgame'){if(!m.guild)return reply('Start in a server channel.');if(g)return reply('A session already exists here.');const invited=[...m.mentions.users.values()].filter(u=>!u.bot&&u.id!==id).map(u=>u.id);if(invited.length<2)return reply('Mention at least two players. You are the GM.');g=games[m.channelId]={id:randomUUID(),channel:m.channelId,gm:id,invited,responses:{},players:[],cards:{},answers:{},stage:'consent',candles:10};save();const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`tc:${g.id}:yes`).setLabel('Join').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId(`tc:${g.id}:no`).setLabel('Decline').setStyle(ButtonStyle.Secondary));await m.channel.send({content:`Ten Candles invitation: ${invited.map(x=>`<@${x}>`).join(' ')}. Do you want to participate?`,components:[row],allowedMentions:{users:invited}});return;}
-if(!m.guild){const candidates=Object.values(games).filter(x=>members(x).includes(id)||x.invited.includes(id));if(args[0]&&candidates.some(x=>x.id===args[0]))g=candidates.find(x=>x.id===args.shift());else if(candidates.length===1)g=candidates[0];else return reply('Specify session ID after the command: '+candidates.map(x=>x.id).join(', '));}
+if(!m.guild){const candidates=Object.values(games).filter(x=>x.mode!=='tracker'&&(members(x).includes(id)||x.invited.includes(id)));if(args[0]&&candidates.some(x=>x.id===args[0]))g=candidates.find(x=>x.id===args.shift());else if(candidates.length===1)g=candidates[0];else return reply('Specify session ID after the command: '+candidates.map(x=>x.id).join(', '));}
 if(!g)return reply('No active session here.');const gm=id===g.gm,player=g.players.includes(id);if(!gm&&!player&&!(g.stage==='consent'&&g.invited.includes(id)))return reply('You are not part of this session.');
 if(cmd==='accept'||cmd==='decline')return reply(await consent(g,id,cmd==='accept'));
 if(cmd==='setup'&&gm){if(g.stage==='consent'){if(!g.invited.every(x=>g.responses[x]!==undefined))return reply('Waiting for all invited players to answer.');g.players=g.invited.filter(x=>g.responses[x]);if(g.players.length<2)return reply('At least two accepted players are needed to exchange traits. Use .end and start again.');for(let i=g.players.length-1;i>0;i--){const j=randomInt(i+1);[g.players[i],g.players[j]]=[g.players[j],g.players[i]];}for(const p of g.players)g.cards[p]={burned:[]};g.stage='virtue';}else if(g.stage==='module')g.stage='name';else return reply('Setup already underway.');save();await reply('Character creation prompts sent privately.');return prompt(g);}

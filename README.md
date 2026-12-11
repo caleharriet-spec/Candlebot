@@ -199,3 +199,22 @@ If a player cannot receive prompts, enable DMs and ask the GM to use `.resume`. 
 ## License
 
 MIT. See `LICENSE.md` for the original copyright notice and full license terms.
+
+## Standalone Tracker Mode
+
+Use `.tracker` in a server channel to initialize ten candles without character creation, invitations or `.begin`. Use `.tracker 6` for a custom starting count (1–10). A tracker and a full game cannot share a channel; separate channels can run independently. Tracker state persists in the existing session save file.
+
+| Command | Access | Purpose |
+| --- | --- | --- |
+| `.tracker [count]` | Anyone in an unused channel | Initialize tracker |
+| `.candles` / `.candle` | Channel members | Show remaining candles |
+| `.ext` / `.extinguish` | Tracker owner | Extinguish one candle |
+| `.truths` | Tracker owner | Start or resume pending Truths phase |
+| `.truth <statement>` | Channel members | Record one individual truth |
+| `.truthlog` / `.currenttruths` / `.truth` | Channel members | Read session truth history |
+| `.truths done` | Tracker owner | Confirm collective declaration |
+| `.undo` | Tracker owner | Reverse latest recorded action |
+| `.resettracker` | Tracker owner | Restore initial count and clear truths |
+| `.endtracker` | Tracker owner | Delete tracker |
+
+The tracker uses the same truth budget as full-game mode: remaining candles minus one individual truths, followed by the collective declaration. Further extinguishing during a pending phase removes one unspoken individual truth. The owner manages narration order manually; there is no roster or automatic turn enforcement. Truths are visible in the channel. Use a private game channel if necessary. Tracker commands are channel-only. Reset and end affect only that channel's tracker.
