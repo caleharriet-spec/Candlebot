@@ -1,29 +1,6 @@
-# Ten Candles bot
+# CandleBot Assistant
+Replace index.js and package.json in your repository; remove the old package-lock.json so npm install can resolve the new dependencies. Node 22.12+. Set DISCORD_TOKEN and DATA_DIR=./data (persistent directory). Install npm dependencies, start node index.js. Enable Message Content intent. No voice dependencies. Old sessions are not migrated. .help lists commands. GM starts with .startgame @players, waits for consent, .setup, introduces module after traits, .setup again, .begin after all character sheets are ready. Players submit via DM. Fixed stack order and manual burns are house rules; no automated dice or audio in this edition. Use .end to clear session. Keep data directory out of Git.
 
-A Discord bot custom made to assist running Ten Candles on Discord.
+During setup, each player privately chooses their own card stack with `.order vice hope virtue brink` (example). Brink stays last. Burning follows that saved order. At least two accepted players are required for trait exchange. Existing sessions should be ended and recreated to choose a new order.
 
-Simple syntax and clear results.  
-Handles game setup, character creation, conflict rolls and swapping Virtues, Vices and Brinks.
-
-## Using it
-
-### Rolling dice
-
-`.startgame` Start a new Ten Candles Game session
-
-`.conflict` Action roll vs the GM for narration rights
-
-### Tutorial Commands.
-
-`.help` Makes the bot display a set of instructions.
-
-## Railway deployment (modified edition)
-1. Upload the contents of this directory to a new private GitHub repository (Dockerfile must be at the repository root).
-2. Create a Discord bot at https://discord.com/developers/applications. Enable Server Members and Message Content intents. Invite with bot scope and View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Manage Messages, Add Reactions, Connect and Speak permissions as appropriate.
-3. Create a Railway project from the repository. Set DISCORD_TOKEN to the bot token. Attach a volume at /data and set DATA_DIR=/data. No public domain or HTTP health check is required. Keep one replica and disable sleeping if available.
-4. Deploy and check logs for the ready message. In Discord use `.help`, then `.startgame @GM @Player1 @Player2`. Participants must allow server DMs. For voice mode, run the command in the voice channel's built-in text chat.
-5. Optional: set GOOGLE_CREDENTIALS_JSON to a Google Cloud service account JSON with Text-to-Speech access. Without it, voice selection is skipped; ordinary text gameplay does not need Google credentials.
-
-Local: Node 22.12+ and FFmpeg on PATH; `npm install`, copy .env.example to .env, fill token, `npm start`. Run `npm test` after installing dependencies.
-
-Verification: all JavaScript files passed node --check. Dependency installation and live Discord tests were blocked by unavailable npm registry DNS and lack of a bot token. The old lockfile was removed because dependency requirements changed; deployment generates a new one. YouTube playback remains dependent on ytdl-core and may fail. Test a complete practice game before a live session. Railway may charge for ongoing hosting and storage.
+GM receives a private dossier after all stacks are chosen. `.gmreport` resends it, including current burned cards. `.resume` retries final delivery; `.begin` waits for successful delivery. Character concepts precede Moments and Brinks. Trait transfers are anonymous. Manual burning is not automated rulebook conflict resolution. Single process only.
